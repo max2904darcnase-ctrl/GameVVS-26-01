@@ -1,4 +1,3 @@
-# config.py
 a = 64
 TILE_SIZE = a
 SCREEN_WIDTH = a*20
@@ -20,21 +19,17 @@ COLORS = {
     "gold": (230, 180, 40),
 }
 
-# Размер картинки руны
 CARD_IMG_W = 10*6.5
 CARD_IMG_H = 16*6.5
 
-# Механика
 BASE_EM = 4
 PLAYER_MAX_HP = 100
 PLAYER_SPEED = a
 HAND_DRAW_COUNT = 5
 ENEMY_MAX_HP = 80
 ENEMY_ATTACK = 10
-VULNERABILITY_MULT = 0.2   # +20% урона за наложение уязвимости
+VULNERABILITY_MULT = 0.2
 
-# Цена легендарной руны Тейваз (в спеке не задана — меняй тут)
-TEIVAZ_COST = 2
 
 RARITY_ORDER = ["common", "rare", "epic", "legendary"]
 RARITY_NAMES = {
@@ -49,5 +44,5 @@ RARITY_COLORS = {
     "epic": "purple",
     "legendary": "gold",
 }
-# Шансы награды в процентах
+
 REWARD_CHANCES = [("common", 55), ("rare", 25), ("epic", 13), ("legendary", 7)]
