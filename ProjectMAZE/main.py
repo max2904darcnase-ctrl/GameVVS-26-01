@@ -1,4 +1,3 @@
-# main.py
 import pygame
 import sys
 from config import (SCREEN_WIDTH, SCREEN_HEIGHT, FPS, COLORS, TILE_SIZE,
@@ -22,10 +21,10 @@ class Game:
         self.small_font = pygame.font.SysFont("Arial", 16)
         self.big_font = pygame.font.SysFont("Arial", 40, bold=True)
 
-        self.state = "explore"   # explore / combat / reward / deck_editor / gameover
+        self.state = "explore"
         self.new_world()
         self.player = Player(TILE_SIZE, TILE_SIZE)
-        self.player.plyer_deck = []  # заполнится ниже
+        self.player.plyer_deck = []
         from card import create_starting_deck
         self.player.plyer_deck = create_starting_deck()
         self.combat = None
@@ -36,7 +35,7 @@ class Game:
     def new_world(self):
         self.world = World(SCREEN_WIDTH, SCREEN_HEIGHT, TILE_SIZE, (32, 32))
 
-    # ---------- события ----------
+
     def handle_event(self, event):
         if self.state == "explore":
             self.explore_event(event)
@@ -115,7 +114,7 @@ class Game:
                 self.state = "gameover"
             self.combat = None
 
-    # ---------- отрисовка ----------
+
     def draw(self):
         self.screen.fill(COLORS["black"])
         if self.state == "explore":
@@ -167,7 +166,7 @@ class Game:
                     f"Уязвимость x{e.vulnerability}", True, COLORS["orange"]),
                     (SCREEN_WIDTH // 2 - 90, 190))
 
-        # Игрок
+
         self.draw_bar(40, SCREEN_HEIGHT // 2 - 50, 200, 18, self.player.player_hp,
                       self.player.max_hp, COLORS["green"])
         self.screen.blit(self.font.render(
@@ -176,7 +175,7 @@ class Game:
             self.screen.blit(self.font.render(
                 f"Щит: {self.player.shield}", True, COLORS["cyan"]), (260, SCREEN_HEIGHT // 2 - 80))
 
-        # ЕМ пипсами
+
         for i in range(self.player.player_max_em):
             color = COLORS["cyan"] if i < self.player.player_em else COLORS["gray"]
             pygame.draw.circle(self.screen, color, (50 + i * 22, SCREEN_HEIGHT // 2 - 10), 8)
@@ -184,18 +183,18 @@ class Game:
             f"ЕМ {self.player.player_em}/{self.player.player_max_em}", True, COLORS["cyan"]),
             (40, SCREEN_HEIGHT // 2))
 
-        # Карты в руке
+
         for i, card in enumerate(c.hand):
             r = self.hand_rect(i)
             draw_card_face(self.screen, card, r, self.small_font,
                            dimmed=not c.can_play(card))
 
-        # Кнопка конца хода
+
         pygame.draw.rect(self.screen, COLORS["white"], self.end_turn_btn, border_radius=6)
         label = self.small_font.render("Конец хода (Space)", True, COLORS["black"])
         self.screen.blit(label, label.get_rect(center=self.end_turn_btn.center))
 
-        # Лог
+
         y = SCREEN_HEIGHT // 2 + 30
         for line in c.log[-3:]:
             self.screen.blit(self.small_font.render(line, True, COLORS["white"]), (40, y))
@@ -207,7 +206,7 @@ class Game:
         hint = self.font.render("R — начать заново", True, COLORS["white"])
         self.screen.blit(hint, hint.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 40)))
 
-    # ---------- цикл ----------
+  
     def run(self):
         clock = pygame.time.Clock()
         running = True
