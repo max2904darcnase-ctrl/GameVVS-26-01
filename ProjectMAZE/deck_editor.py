@@ -1,4 +1,3 @@
-# deck_editor.py
 import pygame
 from card import draw_card_face
 from config import COLORS, SCREEN_WIDTH, SCREEN_HEIGHT, RARITY_ORDER
