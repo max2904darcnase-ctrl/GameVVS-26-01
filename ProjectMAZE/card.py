@@ -1,4 +1,3 @@
-# card.py
 import os
 import random
 import pygame
