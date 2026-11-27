@@ -1,4 +1,3 @@
-# combat.py
 import random
 from config import HAND_DRAW_COUNT, BASE_EM
 
@@ -15,7 +14,6 @@ class CombatState:
         self.victory = False
         self.hand = []
 
-        # В начале боя колода и сброс сливаются и перемешиваются
         player.plyer_deck = player.plyer_deck + player.plyer_deck_reset
         player.plyer_deck_reset = []
         random.shuffle(player.plyer_deck)
@@ -30,9 +28,9 @@ class CombatState:
 
     def _start_turn(self, first=False):
         if not first:
-            self.player.restore_resources()  # ЕМ восстанавливается в конце хода игрока
+            self.player.restore_resources() 
 
-        # Если в колоде меньше карт, чем нужно добрать — сброс сразу уходит в колоду
+
         need = HAND_DRAW_COUNT + self.draw_bonus
         if len(self.player.plyer_deck) < need and self.player.plyer_deck_reset:
             self.player.plyer_deck.extend(self.player.plyer_deck_reset)
@@ -57,7 +55,7 @@ class CombatState:
         msg = card.apply(self.player, enemy, self)
         self.player.player_em -= card.cost
         self.hand.pop(index)
-        self.player.plyer_deck_reset.append(card)  # эффект сработал -> в сброс
+        self.player.plyer_deck_reset.append(card)
         self.log.append(msg)
         self._check_end()
         return msg
@@ -71,9 +69,9 @@ class CombatState:
         for e in self.enemies:
             self.player.take_damage(e.attack)
             self.log.append(f"Враг наносит {e.attack} урона (щит поглотил часть)")
-        self.player.plyer_deck_reset.extend(self.hand)  # неиспользованные -> сброс
+        self.player.plyer_deck_reset.extend(self.hand)
         self.hand = []
-        for e in self.enemies:  # наложения уязвимости тают на 1
+        for e in self.enemies:
             if e.vulnerability > 0:
                 e.vulnerability -= 1
         self._check_end()
@@ -91,15 +89,15 @@ class CombatState:
 
     def finish(self):
         """Возврат ресурсов и карт после боя."""
-        # Карты, оставшиеся в руке, возвращаем в сброс
+
         self.player.plyer_deck_reset.extend(self.hand)
         self.hand = []
-        # Весь сброс возвращаем в колоду — колода всегда полная вне боя
+
         if self.player.plyer_deck_reset:
             self.player.plyer_deck.extend(self.player.plyer_deck_reset)
             self.player.plyer_deck_reset = []
         random.shuffle(self.player.plyer_deck)
-        # Возврат ресурсов к базовым значениям после боя
+
         self.player.player_max_em = self.base_max_em
         self.player.player_em = min(self.player.player_em, self.player.player_max_em)
         self.player.shield = 0
