@@ -63,7 +63,9 @@ class CombatState:
     def end_turn(self):
         if self.extra_turn_pending:
             self.extra_turn_pending = False
-            self.player.restore_resources()
+            self.player.plyer_deck_reset.extend(self.hand)
+            self.hand = []
+            self._start_turn() 
             self.log.append("Руна Тейваз: дополнительный ход!")
             return
         for e in self.enemies:
