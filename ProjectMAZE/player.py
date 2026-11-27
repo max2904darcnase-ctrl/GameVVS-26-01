@@ -1,4 +1,3 @@
-# player.py
 import os
 import pygame
 from config import COLORS, PLAYER_SPEED, PLAYER_MAX_HP, TILE_SIZE, BASE_EM
@@ -22,8 +21,8 @@ class Player(pygame.sprite.Sprite):
         self.shield = 0
         self.speed = PLAYER_SPEED
 
-        self.plyer_deck = []        # изначальная колода
-        self.plyer_deck_reset = []  # колода для сброса
+        self.plyer_deck = []        
+        self.plyer_deck_reset = []  
 
     def move(self, dx, dy, walls):
         self.rect.x += dx * self.speed
