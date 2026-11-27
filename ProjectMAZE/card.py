@@ -2,7 +2,7 @@ import os
 import random
 import pygame
 from config import (CARD_IMG_W, CARD_IMG_H, COLORS, RARITY_COLORS, RARITY_NAMES,
-                    RARITY_ORDER, REWARD_CHANCES, TEIVAZ_COST, VULNERABILITY_MULT)
+                    RARITY_ORDER, REWARD_CHANCES, VULNERABILITY_MULT)
 
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 
