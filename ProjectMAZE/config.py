@@ -1,10 +1,24 @@
-a = 64
-TILE_SIZE = a
-SCREEN_WIDTH = a*20
-SCREEN_HEIGHT = a*12
+# config.py
+TILE_SIZE = 64
+SCREEN_WIDTH = int(TILE_SIZE * 16 * 1.25)   # виртуальный размер игры (не окна!)
+SCREEN_HEIGHT = int(TILE_SIZE * 9 * 1.25)
 FPS = 60
 
-COLORS = { 
+# Масштабирование: реальное окно -> виртуальный холст (letterbox).
+# Обновляются из main.py при изменении размера окна.
+SCALE_X = 1.0
+SCALE_Y = 1.0
+OFFSET_X = 0   # смещение холста внутри окна (чёрные полосы слева/сверху)
+OFFSET_Y = 0
+
+
+def to_virtual(pos):
+    """Клик из координат окна -> координаты виртуального холста."""
+    return (int((pos[0] - OFFSET_X) * SCALE_X),
+            int((pos[1] - OFFSET_Y) * SCALE_Y))
+
+
+COLORS = {
     "black": (0, 0, 0),
     "white": (255, 255, 255),
     "gray": (50, 50, 50),
@@ -19,17 +33,18 @@ COLORS = {
     "gold": (230, 180, 40),
 }
 
-CARD_IMG_W = 10*6.5
-CARD_IMG_H = 16*6.5
+# Размер картинки руны (целые числа — дробный размер падает в pygame.Surface)
+CARD_IMG_W = 65
+CARD_IMG_H = 104
 
+# Механика
 BASE_EM = 4
 PLAYER_MAX_HP = 100
-PLAYER_SPEED = a
+PLAYER_SPEED = TILE_SIZE
 HAND_DRAW_COUNT = 5
 ENEMY_MAX_HP = 80
 ENEMY_ATTACK = 10
-VULNERABILITY_MULT = 0.2
-
+VULNERABILITY_MULT = 0.2   # +20% урона за наложение уязвимости
 
 RARITY_ORDER = ["common", "rare", "epic", "legendary"]
 RARITY_NAMES = {
@@ -44,5 +59,26 @@ RARITY_COLORS = {
     "epic": "purple",
     "legendary": "gold",
 }
-
+# Шансы награды в процентах
 REWARD_CHANCES = [("common", 55), ("rare", 25), ("epic", 13), ("legendary", 7)]
+
+# ---------- Босс ----------
+BOSS_AFTER_BATTLES = 15     # босс появляется после каждых 15 побед
+BOSS_MAX_HP = 400
+BOSS_ATTACK = 18
+BOSS_SPECIAL_ATTACK = 35
+BOSS_SPECIAL_EVERY = 5      # спец-атака каждый 5-й ход босса
+BOSS_WEAKNESS_MULT = 0.3    # +30% урона по слабости
+BOSS_PHASE2_HP = 0.25       # порог второй фазы: 25% ХП
+BOSS_PHASE2_SHIELD = 15     # щит за каждый ход во 2-й фазе
+BOSS_PHASE2_BONUS = 5       # доп. урон атак во 2-й фазе
+ATTACK_DEBUFF = 0.1         # -10% к атакам игрока (дебаф спец-атаки)
+ATTACK_DEBUFF_TURNS = 2     # длительность дебафа
+
+# ---------- Усиление врагов после боссов ----------
+ENEMY_SCALE_HP = 0.5        # +50% макс. ХП за каждого убитого босса
+ENEMY_SCALE_ATK = 0.3       # +30% атаки за каждого убитого босса
+ENEMY_BASE_COUNT = 10        # врагов в комнате до первого босса
+ENEMY_COUNT_PER_LEVEL = 1   # +1 враг за каждый уровень сложности
+ENEMY_MAX_COUNT = 15
+BOSS_SCALE_HP = 0.5         # боссы тоже крепнут: +50% ХП за уровень

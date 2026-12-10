@@ -1,6 +1,7 @@
+# deck_editor.py
 import pygame
 from card import draw_card_face
-from config import COLORS, SCREEN_WIDTH, SCREEN_HEIGHT, RARITY_ORDER
+from config import COLORS, SCREEN_WIDTH, SCREEN_HEIGHT, RARITY_ORDER, to_virtual
 
 CARD_W, CARD_H = 90, 144
 COLS = 7
@@ -39,9 +40,10 @@ class DeckEditor:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             return "close"
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            pos = to_virtual(event.pos)   # клик из координат окна -> холст
             groups = _group_cards(self.player.plyer_deck)
             for (card, cnt), r in zip(groups, _layout(len(groups))):
-                if r.collidepoint(event.pos):
+                if r.collidepoint(pos):
                     if len(self.player.plyer_deck) <= 1:
                         self.message = "Нельзя удалить последнюю карту!"
                     else:
