@@ -1,7 +1,6 @@
 # card.py
 import os
 import random
-import pygame
 from config import (CARD_IMG_W, CARD_IMG_H, COLORS, RARITY_COLORS, RARITY_NAMES,
                     RARITY_ORDER, REWARD_CHANCES,
                     VULNERABILITY_MULT, ATTACK_DEBUFF)
@@ -21,7 +20,7 @@ class Card:
     extra_turn — дополнительный ход."""
 
     def __init__(self, rune, rarity, cost, effect_type, value,
-                 title, description, inverted=False):
+                 title, description, inverted=False, variant=""):
         self.rune = rune
         self.rarity = rarity
         self.cost = cost
@@ -30,6 +29,7 @@ class Card:
         self.title = title
         self.description = description
         self.inverted = inverted
+        self.variant = variant
         self.image_name = f"Руна {rune}.png"
         self.image = None
         self.exhausts = self.effect_type in ("em_up", "draw_up")
@@ -37,6 +37,10 @@ class Card:
     def key(self):
         return (self.rune, self.rarity, self.cost, self.effect_type,
                 self.value, self.inverted)
+
+    def save_key(self):
+        #Идентичность карты для сохранения.
+        return (self.rune, self.rarity, self.effect_type, self.inverted, self.variant)
 
     def label(self):
         base = f"{self.rune} ({RARITY_NAMES[self.rarity]})"
@@ -46,6 +50,8 @@ class Card:
 
     # ---------- картинка ----------
     def get_image(self):
+        import pygame
+
         if self.image is None:
             path = os.path.join(ASSETS_DIR, self.image_name)
             img = None
@@ -63,6 +69,8 @@ class Card:
         return self.image
 
     def _make_placeholder(self):
+        import pygame
+
         surf = pygame.Surface((CARD_IMG_W, CARD_IMG_H), pygame.SRCALPHA)
         surf.fill((30, 30, 40))
         border = COLORS[RARITY_COLORS[self.rarity]]
@@ -120,14 +128,29 @@ def build_card_pool():
              "Руна Турисаз (перев.)", "Уязвимость: +20% урона по врагу за наложение", inverted=True),
         Card("Ансуз", "rare", 2, "draw_up", 1, "Руна Ансуз", "+1 карта в ход до конца боя"),
         # Эпические
-        Card("Уруз", "epic", 1, "em_up", 1, "Руна Уруз", "+1 ЕМ до конца боя"),
+        Card("Уруз", "epic", 1, "em_up", 1, "Руна Уруз", "+1 ЕМ до конца боя", variant="1"),
         Card("Хагалаз", "epic", 2, "physical", 17, "Руна Хагалаз", "Физическая атака: 17 урона"),
         Card("Иса", "epic", 2, "magic", 19, "Руна Иса", "Магическая атака: 19 урона"),
-        Card("Уруз", "epic", 2, "em_up", 2, "Руна Уруз", "+2 ЕМ до конца боя"),
+        Card("Уруз", "epic", 2, "em_up", 2, "Руна Уруз", "+2 ЕМ до конца боя", variant="2"),
         Card("Турисаз", "epic", 2, "shield", 23, "Руна Турисаз", "Щит: 23"),
         # Легендарная
         Card("Тейваз", "legendary", 2, "extra_turn", 1, "Руна Тейваз", "Дополнительный ход"),
     ]
+
+
+def card_from_key(key):
+    #Восстанавливает карту по новому или старому ключу из SQLite.
+    key = tuple(key)
+    cards = build_card_pool()
+    if len(key) == 6:
+        for card in cards:
+            if key == card.key():
+                return card
+        # В старой записи два варианта Уруз различаются исходным значением ЕМ.
+        rune, rarity, _, effect_type, value, inverted = key
+        variant = str(value) if (rune, effect_type) == ("Уруз", "em_up") else ""
+        key = (rune, rarity, effect_type, inverted, variant)
+    return next((card for card in cards if key == card.save_key()), None)
 
 
 def create_starting_deck():
@@ -167,6 +190,8 @@ def pick_reward_cards(count=3):
 
 # ---------- универсальная отрисовка карты ----------
 def draw_card_face(screen, card, rect, small_font, dimmed=False, count=None):
+    import pygame
+
     border = COLORS[RARITY_COLORS[card.rarity]]
     pygame.draw.rect(screen, (25, 25, 35), rect, border_radius=6)
     pygame.draw.rect(screen, border, rect, 3, border_radius=6)

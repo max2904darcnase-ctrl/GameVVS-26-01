@@ -4,18 +4,9 @@ import json
 import hashlib
 import os
 import uuid
-from card import build_card_pool
+from card import card_from_key
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "game.db")
-
-_POOL = None
-
-def _pool_by_key():
-    """Ленивый словарь 'ключ карты -> объект' для восстановления колоды."""
-    global _POOL
-    if _POOL is None:
-        _POOL = {c.key(): c for c in build_card_pool()}
-    return _POOL
 
 def get_conn():
     return sqlite3.connect(DB_PATH)
@@ -85,10 +76,9 @@ def load_deck(user_id):
             "SELECT deck_json FROM users WHERE id=?", (user_id,)).fetchone()
     if not row or not row[0]:
         return None
-    pool = _pool_by_key()
     deck = []
     for item in json.loads(row[0]):
-        card = pool.get(tuple(item))
+        card = card_from_key(item)
         if card:
             deck.append(card)
     return deck or None
@@ -136,6 +126,7 @@ def _ensure_columns(conn):
         ("start_shield", "INTEGER DEFAULT 0"),
         ("regen", "INTEGER DEFAULT 0"),
         ("bosses_killed", "INTEGER DEFAULT 0"),
+        ("run_json", "TEXT"),
     ]
     for name, decl in new_cols:
         if name not in cols:
@@ -170,3 +161,34 @@ def load_difficulty(user_id):
         row = conn.execute(
             "SELECT bosses_killed FROM users WHERE id=?", (user_id,)).fetchone()
     return row[0] if row else 0
+
+
+def save_run(user_id, run, victory=False, defeat=False):
+    """Сохраняет весь забег и обновляет поля из прежней схемы SQLite."""
+    player = run["player"]
+    # Во время боя часть карт хранится в руке, сбросе и временном исключении.
+    deck = player["plyer_deck"] + player["plyer_deck_reset"]
+    if run["combat"]:
+        deck += run["combat"]["hand"] + run["combat"]["exhausted"]
+    legacy_deck = [list(card_from_key(key).key()) for key in deck]
+    with get_conn() as conn:
+        conn.execute("""UPDATE users SET run_json=?, deck_json=?, base_em=?, base_hand=?,
+                     attack_mult=?, start_shield=?, regen=?, bosses_killed=?,
+                     wins=wins+?, deaths=deaths+? WHERE id=?""",
+                     (json.dumps(run, ensure_ascii=False), json.dumps(legacy_deck), player["base_em"],
+                      player["base_hand"], player["attack_mult"], player["start_shield"],
+                      player["regen"], run["bosses_killed"], int(victory), int(defeat), user_id))
+
+
+def load_run(user_id):
+    """Читает полный снимок, если профиль уже играл с общей сессией."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT run_json FROM users WHERE id=?", (user_id,)).fetchone()
+    return json.loads(row[0]) if row and row[0] else None
+
+
+def reset_progress(user_id):
+    with get_conn() as conn:
+        conn.execute("""UPDATE users SET run_json=NULL, deck_json='[]', wins=0, deaths=0,
+                     base_em=4, base_hand=5, attack_mult=1.0, start_shield=0, regen=0,
+                     bosses_killed=0 WHERE id=?""", (user_id,))
