@@ -1,0 +1,9 @@
+# Local Android Studio settings and Gradle output.
+.idea/
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+*.jks
+*.keystore
