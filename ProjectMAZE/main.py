@@ -2,22 +2,20 @@
 import pygame
 import sys
 import config
-from config import (SCREEN_WIDTH, SCREEN_HEIGHT, FPS, COLORS, TILE_SIZE,
-                    to_virtual, BOSS_AFTER_BATTLES, ENEMY_SCALE_HP,
-                    ENEMY_BASE_COUNT, ENEMY_COUNT_PER_LEVEL, ENEMY_MAX_COUNT)
-from player import Player
-from world import World
-from combat import CombatState
-from card import draw_card_face, pick_reward_cards, create_starting_deck
+from config import SCREEN_WIDTH, SCREEN_HEIGHT, FPS, COLORS, TILE_SIZE, to_virtual
+from player import load_player_image
+from world import World, ROOM_WIDTH, load_enemy_image
+from card import draw_card_face
 from reward_screen import RewardScreen, BossReward
 from deck_editor import DeckEditor
-from boss import Boss, WEAKNESS_TEXT
+from boss import Boss, WEAKNESS_TEXT, load_boss_image
+from game_session import GameSession, encode_card
 import db
 
 HAND_CARD_W, HAND_CARD_H = 90, 144
 
 
-class Game:
+class Game(GameSession):
     def __init__(self, user=None):
         pygame.init()
         # Реальное окно (можно тянуть) и виртуальный холст игры 1280x768
@@ -32,55 +30,69 @@ class Game:
         self.small_font = pygame.font.SysFont("Arial", 16)
         self.big_font = pygame.font.SysFont("Arial", 40, bold=True)
 
-        self.state = "explore"   # explore / combat / reward / boss_reward / deck_editor / gameover
+        super().__init__()
         self.user = user
-        self.bosses_killed = db.load_difficulty(user["id"]) if user else 0
-        self.battles_won = 0
-        self.pending_boss = False
-        self.pending_boss_reward = False
-
-        self.new_world()
-        self.player = Player(TILE_SIZE, TILE_SIZE)
-        from card import create_starting_deck
-        saved = db.load_deck(user["id"]) if user else None
-        self.player.plyer_deck = saved if saved else create_starting_deck()
         if user:
-            stats = db.load_stats(user["id"])
-            if stats and stats[0]:
-                (base_em, base_hand, attack_mult, start_shield, regen) = stats
-                self.player.base_em = base_em
-                self.player.base_hand = base_hand
-                self.player.attack_mult = attack_mult
-                self.player.start_shield = start_shield
-                self.player.regen = regen
-                self.player.player_max_em = base_em
-                self.player.player_em = base_em
-
-        self.combat = None
-        self.reward = None
-        self.boss_reward = None
+            self.load_profile()
+        self.hero_image = load_player_image()
+        self.enemy_image = load_enemy_image()
+        self.boss_image = load_boss_image()
+        self.world = World(((SCREEN_WIDTH - ROOM_WIDTH * TILE_SIZE) // 2, 96),
+                           self.enemy_image, self.boss_image)
         self.editor = None
         self.end_turn_btn = pygame.Rect(SCREEN_WIDTH - 180, SCREEN_HEIGHT - 190, 160, 40)
+        self._refresh_screen()
 
-    def save_profile(self):
+    def load_profile(self):
+        user_id = self.user["id"]
+        saved = db.load_run(user_id)
+        if saved:
+            self._restore(saved)
+            return
+
+        # Профили из ветки 1 хранили колоду и улучшения, а не весь забег.
+        self.bosses_killed = db.load_difficulty(user_id)
+        self._new_room()
+        deck = db.load_deck(user_id)
+        if deck:
+            self.player.plyer_deck = deck
+        stats = db.load_stats(user_id)
+        if stats and stats[0]:
+            (self.player.base_em, self.player.base_hand, self.player.attack_mult,
+             self.player.start_shield, self.player.regen) = stats
+            self.player.player_max_em = self.player.base_em
+            self.player.restore_resources()
+
+    def save_profile(self, victory=False, defeat=False):
         if self.user:
-            db.save_deck(self.user["id"], self.player.plyer_deck)
-            db.save_stats(self.user["id"], self.player.base_em, self.player.base_hand,
-                          self.player.attack_mult, self.player.start_shield,
-                          self.player.regen)
-            db.save_difficulty(self.user["id"], self.bosses_killed)
+            db.save_run(self.user["id"], self._snapshot(), victory, defeat)
 
-    def new_world(self):
-        level = self.bosses_killed
-        scale = 1.0 + level * ENEMY_SCALE_HP
-        count = min(ENEMY_MAX_COUNT, ENEMY_BASE_COUNT + level * ENEMY_COUNT_PER_LEVEL)
-        start = (0, 0)   # герой стартует в угловой клетке, на сетке
-        self.world = World(SCREEN_WIDTH, SCREEN_HEIGHT, TILE_SIZE, start,
-                           enemy_scale=scale, enemy_count=count, boss_level=level)
-        if self.pending_boss:
-            self.world.spawn_boss(start)
-            self.pending_boss = False
+    def _refresh_screen(self):
+        self.reward = RewardScreen(self.rewards, self.choose_reward) if self.state == "reward" else None
+        self.boss_reward = BossReward(self.boss_options, self.choose_reward) if self.state == "boss_reward" else None
+        if self.state == "deck":
+            if self.editor is None:
+                self.editor = DeckEditor(self.player, self.remove_card)
+        else:
+            self.editor = None
 
+    def perform(self, action, **data):
+        previous = self.state
+        wins = self.battles_won
+        self.act(action, data)
+        self._refresh_screen()
+        self.save_profile(victory=self.battles_won > wins,
+                          defeat=previous == "combat" and self.state == "gameover")
+
+    def choose_reward(self, index):
+        self.perform("reward", index=index)
+
+    def remove_card(self, card):
+        try:
+            self.perform("remove", key=encode_card(card))
+        except ValueError as error:
+            return str(error)
+        return f"Удалена: {card.label()}"
 
     # ---------- масштабирование ----------
     def to_virtual(self, pos):
@@ -113,105 +125,53 @@ class Game:
             self.combat_event(event)
         elif self.state == "reward":
             self.reward.handle_event(event)
-            if self.reward.done:
-                self.state = "explore"
-                self.reward = None
-                self.save_profile()
         elif self.state == "boss_reward":
             self.boss_reward.handle_event(event)
-            if self.boss_reward.done:
-                self.state = "explore"
-                self.boss_reward = None
-                self.save_profile()
-        elif self.state == "deck_editor":
+        elif self.state == "deck":
             if self.editor.handle_event(event) == "close":
-                self.state = "explore"
-                self.editor = None
-                self.save_profile()
+                self.perform("back")
         elif self.state == "gameover":
             if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
-                from card import create_starting_deck
-                self.bosses_killed = 0
-                self.battles_won = 0
-                self.player = Player(32, 32)
-                self.player.plyer_deck = create_starting_deck()
-                self.new_world()
-                self.state = "explore"
-                self.save_profile()
+                self.perform("restart")
 
     def explore_event(self, event):
         if event.type != pygame.KEYDOWN:
             return
         if event.key == pygame.K_e:
-            self.editor = DeckEditor(self.player)
-            self.state = "deck_editor"
-            return
-        if event.key == pygame.K_n:
-            self.new_world()
-            return
-        dx, dy = 0, 0
-        if event.key == pygame.K_LEFT: dx = -1
-        elif event.key == pygame.K_RIGHT: dx = 1
-        elif event.key == pygame.K_UP: dy = -1
-        elif event.key == pygame.K_DOWN: dy = 1
-        if dx or dy:
-            self.player.move(dx, dy, self.world.walls)
-            hit = pygame.sprite.spritecollideany(self.player, self.world.enemies)
-            if hit:
-                self.pending_boss_reward = isinstance(hit, Boss)
-                self.world.enemies.remove(hit)
-                if self.pending_boss_reward:
-                    self.player.player_hp = self.player.max_hp   # полное ХП перед боссом
-                self.combat = CombatState(self.player, [hit])
-                self.state = "combat"
+            self.perform("deck")
+        elif event.key == pygame.K_n:
+            self.perform("room")
+        else:
+            directions = {pygame.K_LEFT: (-1, 0), pygame.K_RIGHT: (1, 0),
+                          pygame.K_UP: (0, -1), pygame.K_DOWN: (0, 1)}
+            if event.key in directions:
+                dx, dy = directions[event.key]
+                self.perform("move", dx=dx, dy=dy)
 
     def hand_rect(self, i):
         hand = self.combat.hand
         gap = 12
-        total = len(hand) * HAND_CARD_W + (len(hand) - 1) * gap
+        width = min(HAND_CARD_W, max(20, (SCREEN_WIDTH - gap * (len(hand) + 1)) // len(hand)))
+        total = len(hand) * width + (len(hand) - 1) * gap
         x0 = (SCREEN_WIDTH - total) // 2
-        return pygame.Rect(x0 + i * (HAND_CARD_W + gap),
-                           SCREEN_HEIGHT - HAND_CARD_H - 20,
-                           HAND_CARD_W, HAND_CARD_H)
+        return pygame.Rect(x0 + i * (width + gap),
+                           SCREEN_HEIGHT - HAND_CARD_H - 20, width, HAND_CARD_H)
 
     def combat_event(self, event):
-        c = self.combat
         if event.type == pygame.KEYDOWN:
-            if event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4,
-                             pygame.K_5, pygame.K_6, pygame.K_7):
-                c.play_card(event.key - pygame.K_1)
+            if pygame.K_1 <= event.key <= pygame.K_7:
+                self.perform("play", index=event.key - pygame.K_1)
             elif event.key == pygame.K_SPACE:
-                c.end_turn()
+                self.perform("end_turn")
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            pos = self.to_virtual(event.pos)   # клик в координатах холста
-            for i, card in enumerate(c.hand):
+            pos = self.to_virtual(event.pos)
+            if self.end_turn_btn.collidepoint(pos):
+                self.perform("end_turn")
+                return
+            for i in range(len(self.combat.hand)):
                 if self.hand_rect(i).collidepoint(pos):
-                    c.play_card(i)
-                    break
-            else:
-                if self.end_turn_btn.collidepoint(pos):
-                    c.end_turn()
-        if not c.is_active:
-            c.finish()
-            if c.victory:
-                if self.user:
-                    db.add_win(self.user["id"])
-                self.battles_won += 1
-                if self.battles_won % BOSS_AFTER_BATTLES == 0:
-                    self.pending_boss = True
-                if self.pending_boss_reward:
-                    self.pending_boss_reward = False
-                    self.bosses_killed += 1   # враги стали сильнее
-                    self.boss_reward = BossReward(self.player)
-                    self.state = "boss_reward"
-                else:
-                    self.reward = RewardScreen(self.player, pick_reward_cards(3))
-                    self.state = "reward"
-            else:
-                if self.user:
-                    db.add_death(self.user["id"])
-                self.state = "gameover"
-            self.combat = None
+                    self.perform("play", index=i)
+                    return
 
     # ---------- отрисовка ----------
     def draw(self):
@@ -224,7 +184,7 @@ class Game:
             self.reward.draw(self.screen, self.font, self.small_font)
         elif self.state == "boss_reward":
             self.boss_reward.draw(self.screen, self.font, self.small_font)
-        elif self.state == "deck_editor":
+        elif self.state == "deck":
             self.editor.draw(self.screen, self.font, self.small_font)
         elif self.state == "gameover":
             self.draw_gameover()
@@ -236,15 +196,13 @@ class Game:
         pygame.draw.rect(self.screen, COLORS["white"], (x, y, w, h), 1)
 
     def draw_explore(self):
-        self.world.draw(self.screen)
-        self.screen.blit(self.player.image, self.player.rect)
+        self.world.draw(self.screen, self.walls, self.enemies)
+        self.screen.blit(self.hero_image, self.world.cell_position(*self.position))
         self.screen.blit(self.font.render(
             f"HP: {self.player.player_hp}/{self.player.max_hp}", True, COLORS["white"]), (10, 10))
         self.screen.blit(self.font.render(
             f"ЕМ: {self.player.player_em}/{self.player.player_max_em}", True, COLORS["cyan"]), (10, 40))
-        hint = "Столкнись с врагом для боя.  E — колода"
-        if not self.world.enemies:
-            hint = "Врагов нет.  N — новая комната.  E — колода"
+        hint = "Стрелки — движение.  E — колода.  N — новая комната."
         self.screen.blit(self.small_font.render(hint, True, COLORS["lightgray"]),
                          (10, SCREEN_HEIGHT - 30))
 
@@ -255,7 +213,8 @@ class Game:
 
         if c.enemies:
             e = c.enemies[0]
-            img = pygame.transform.scale(e.image, (96, 96))
+            sprite = self.boss_image if isinstance(e, Boss) else self.enemy_image
+            img = pygame.transform.scale(sprite, (96, 96))
             r = img.get_rect(center=(SCREEN_WIDTH // 2, 130))
             self.screen.blit(img, r)
             self.draw_bar(SCREEN_WIDTH // 2 - 100, 40, 200, 18, e.hp, e.max_hp, COLORS["red"])
