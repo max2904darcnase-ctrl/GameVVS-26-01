@@ -4,9 +4,18 @@ import json
 import hashlib
 import os
 import uuid
-from card import card_from_key
+from card import build_card_pool
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "game.db")
+
+_POOL = None
+
+def _pool_by_key():
+    """Ленивый словарь 'ключ карты -> объект' для восстановления колоды."""
+    global _POOL
+    if _POOL is None:
+        _POOL = {c.key(): c for c in build_card_pool()}
+    return _POOL
 
 def get_conn():
     return sqlite3.connect(DB_PATH)
@@ -76,9 +85,10 @@ def load_deck(user_id):
             "SELECT deck_json FROM users WHERE id=?", (user_id,)).fetchone()
     if not row or not row[0]:
         return None
+    pool = _pool_by_key()
     deck = []
     for item in json.loads(row[0]):
-        card = card_from_key(item)
+        card = pool.get(tuple(item))
         if card:
             deck.append(card)
     return deck or None
@@ -126,7 +136,18 @@ def _ensure_columns(conn):
         ("start_shield", "INTEGER DEFAULT 0"),
         ("regen", "INTEGER DEFAULT 0"),
         ("bosses_killed", "INTEGER DEFAULT 0"),
-        ("run_json", "TEXT"),
+        ("maze_level", "INTEGER DEFAULT 1"),
+        ("pos_x", "INTEGER DEFAULT -1"),
+        ("pos_y", "INTEGER DEFAULT -1"),
+        ("enemies_left", "INTEGER DEFAULT -1"),
+        ("completed_once", "INTEGER DEFAULT 0"),
+        ("keys", "INTEGER DEFAULT 0"),
+        ("key_x", "INTEGER DEFAULT -1"),
+        ("key_y", "INTEGER DEFAULT -1"),
+        ("boss_done", "INTEGER DEFAULT 0"),
+        ("seen_json", "TEXT DEFAULT '[]'"),
+        ("maze_json", "TEXT DEFAULT ''"),
+
     ]
     for name, decl in new_cols:
         if name not in cols:
@@ -162,33 +183,63 @@ def load_difficulty(user_id):
             "SELECT bosses_killed FROM users WHERE id=?", (user_id,)).fetchone()
     return row[0] if row else 0
 
+# ---------- прогресс забега ----------
 
-def save_run(user_id, run, victory=False, defeat=False):
-    """Сохраняет весь забег и обновляет поля из прежней схемы SQLite."""
-    player = run["player"]
-    # Во время боя часть карт хранится в руке, сбросе и временном исключении.
-    deck = player["plyer_deck"] + player["plyer_deck_reset"]
-    if run["combat"]:
-        deck += run["combat"]["hand"] + run["combat"]["exhausted"]
-    legacy_deck = [list(card_from_key(key).key()) for key in deck]
+def save_progress(user_id, maze_level, pos_x, pos_y, enemies_left,
+                  key_x=-1, key_y=-1, boss_done=0):
     with get_conn() as conn:
-        conn.execute("""UPDATE users SET run_json=?, deck_json=?, base_em=?, base_hand=?,
-                     attack_mult=?, start_shield=?, regen=?, bosses_killed=?,
-                     wins=wins+?, deaths=deaths+? WHERE id=?""",
-                     (json.dumps(run, ensure_ascii=False), json.dumps(legacy_deck), player["base_em"],
-                      player["base_hand"], player["attack_mult"], player["start_shield"],
-                      player["regen"], run["bosses_killed"], int(victory), int(defeat), user_id))
+        conn.execute("UPDATE users SET maze_level=?, pos_x=?, pos_y=?, "
+                     "enemies_left=?, key_x=?, key_y=?, boss_done=? WHERE id=?",
+                     (maze_level, pos_x, pos_y, enemies_left,
+                      key_x, key_y, boss_done, user_id))
 
-
-def load_run(user_id):
-    """Читает полный снимок, если профиль уже играл с общей сессией."""
+def load_progress(user_id):
+    """(maze_level, pos_x, pos_y, enemies_left, key_x, key_y, boss_done) или None."""
     with get_conn() as conn:
-        row = conn.execute("SELECT run_json FROM users WHERE id=?", (user_id,)).fetchone()
-    return json.loads(row[0]) if row and row[0] else None
+        return conn.execute(
+            "SELECT maze_level, pos_x, pos_y, enemies_left, key_x, key_y, boss_done "
+            "FROM users WHERE id=?", (user_id,)).fetchone()
 
+def save_keys(user_id, keys):
+    with get_conn() as conn:
+        conn.execute("UPDATE users SET keys=? WHERE id=?", (keys, user_id))
+
+def load_keys(user_id):
+    with get_conn() as conn:
+        row = conn.execute("SELECT keys FROM users WHERE id=?", (user_id,)).fetchone()
+    return row[0] if row else 0
+
+def save_completed(user_id, flag):
+    with get_conn() as conn:
+        conn.execute("UPDATE users SET completed_once=? WHERE id=?",
+                     (1 if flag else 0, user_id))
+
+def load_completed(user_id):
+    with get_conn() as conn:
+        row = conn.execute("SELECT completed_once FROM users WHERE id=?",
+                           (user_id,)).fetchone()
+    return bool(row[0]) if row else False
+
+def save_map(user_id, maze_json, seen_json):
+    """Сохраняем сам лабиринт и исследованные клетки."""
+    with get_conn() as conn:
+        conn.execute("UPDATE users SET maze_json=?, seen_json=? WHERE id=?",
+                     (maze_json, seen_json, user_id))
+
+def load_map(user_id):
+    """(maze_json, seen_json) — строки могут быть пустыми."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT maze_json, seen_json FROM users WHERE id=?",
+                           (user_id,)).fetchone()
+    if not row:
+        return "", "[]"
+    return row[0] or "", row[1] or "[]"
 
 def reset_progress(user_id):
+    """Полный сброс (кнопка 'Сбросить аккаунт' в окне входа)."""
     with get_conn() as conn:
-        conn.execute("""UPDATE users SET run_json=NULL, deck_json='[]', wins=0, deaths=0,
-                     base_em=4, base_hand=5, attack_mult=1.0, start_shield=0, regen=0,
-                     bosses_killed=0 WHERE id=?""", (user_id,))
+        conn.execute("""UPDATE users SET deck_json='[]', base_em=4, base_hand=5,
+                        attack_mult=1.0, start_shield=0, regen=0, bosses_killed=0,
+                        maze_level=1, pos_x=-1, pos_y=-1, enemies_left=-1,
+                        completed_once=0, keys=0, key_x=-1, key_y=-1, boss_done=0,
+                        seen_json='[]', maze_json='' WHERE id=?""", (user_id,))

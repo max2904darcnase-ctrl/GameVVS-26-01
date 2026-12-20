@@ -1,6 +1,7 @@
 # boss.py
 import random
 import os
+import pygame
 from config import (COLORS, TILE_SIZE, BOSS_MAX_HP, BOSS_ATTACK,
                     BOSS_SPECIAL_ATTACK, BOSS_SPECIAL_EVERY,
                     BOSS_WEAKNESS_MULT, BOSS_PHASE2_HP, BOSS_PHASE2_SHIELD,
@@ -11,9 +12,30 @@ ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 WEAKNESS_TEXT = {"physical": "физическому", "magic": "магическому"}
 
 
-class Boss:
-    def __init__(self, x=0, y=0, level=0):
-        self.x, self.y = x, y
+class Boss(pygame.sprite.Sprite):
+    def __init__(self, x, y, level=0):
+        super().__init__()          # обязательно первым действием
+
+        size = TILE_SIZE * 2        # босс занимает 2x2 клетки
+        img = None
+        for name in ("boss.jpeg", "boss.png", "boss.jpg"):
+            path = os.path.join(ASSETS_DIR, name)
+            if os.path.isfile(path):
+                try:
+                    img = pygame.image.load(path).convert_alpha()
+                    img = pygame.transform.scale(img, (size, size))
+                    break
+                except pygame.error:
+                    img = None
+        if img is None:             # заглушка: фиолетовый квадрат с «глазом»
+            img = pygame.Surface((size, size))
+            img.fill(COLORS["purple"])
+            pygame.draw.circle(img, COLORS["black"], (size // 2, size // 2), 12)
+        self.original_image = img.copy()    # исходник для чёткого масштабирования
+        self.image = img
+        # rect вдвое больше обычного врага, центр приведён к переданной клетке
+        self.rect = self.image.get_rect(center=(x + TILE_SIZE // 2, y + TILE_SIZE // 2))
+
         self.max_hp = int(BOSS_MAX_HP * (1 + BOSS_SCALE_HP * level))
         self.hp = self.max_hp
         self.attack = BOSS_ATTACK
@@ -57,23 +79,3 @@ class Boss:
             real = player.take_damage(self.attack + bonus)
             msgs.append(f"Босс наносит {real} урона")
         return msgs
-
-
-def load_boss_image():
-    """Загружает спрайт босса для компьютерного интерфейса."""
-    import pygame
-
-    image = None
-    path = os.path.join(ASSETS_DIR, "boss.png")
-    if os.path.isfile(path):
-        try:
-            image = pygame.image.load(path).convert_alpha()
-            image = pygame.transform.scale(image, (TILE_SIZE * 2, TILE_SIZE * 2))
-        except pygame.error:
-            image = None
-    if image is None:
-        image = pygame.Surface((TILE_SIZE * 2, TILE_SIZE * 2))
-        image.fill(COLORS["purple"])
-        pygame.draw.circle(image, COLORS["black"],
-                           (TILE_SIZE, TILE_SIZE), 12)
-    return image

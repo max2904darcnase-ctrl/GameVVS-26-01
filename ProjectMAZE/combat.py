@@ -52,8 +52,6 @@ class CombatState:
         return card.cost <= self.player.player_em
 
     def play_card(self, index):
-        if not self.is_active:
-            return "Бой уже завершён"
         if not (0 <= index < len(self.hand)):
             return "Нет такой карты"
         card = self.hand[index]
@@ -74,8 +72,6 @@ class CombatState:
         return msg
 
     def end_turn(self):
-        if not self.is_active:
-            return
         if self.extra_turn_pending:
             self.extra_turn_pending = False
             self.player.plyer_deck_reset.extend(self.hand)  # старая рука -> в сброс

@@ -1,5 +1,6 @@
 # reward_screen.py
 import random
+import pygame
 from card import draw_card_face
 from config import COLORS, SCREEN_WIDTH, SCREEN_HEIGHT
 
@@ -12,8 +13,6 @@ REWARD_GAP = 120
 
 def reward_layout(count):
     """Центрируем ряд карточек по ширине экрана."""
-    import pygame
-
     total = count * CARD_W + (count - 1) * REWARD_GAP
     x0 = (SCREEN_WIDTH - total) // 2
     y = (SCREEN_HEIGHT - CARD_H) // 2
@@ -23,17 +22,19 @@ def reward_layout(count):
 class RewardScreen:
     """Выбор одной из трёх выпавших рун после обычной победы."""
 
-    def __init__(self, cards, select):
-        self.select = select
+    def __init__(self, player, cards):
+        self.player = player
         self.cards = cards
+        self.done = False
+        self.chosen = None
 
     def handle_event(self, event):
-        import pygame
-
         if event.type == pygame.KEYDOWN:
             for i in range(len(self.cards)):
                 if event.key == pygame.K_1 + i:
-                    self.select(i)
+                    self.player.plyer_deck.append(self.cards[i])
+                    self.chosen = self.cards[i]
+                    self.done = True
                     break
 
     def draw(self, screen, font, small_font):
@@ -58,49 +59,43 @@ BOSS_REWARDS = [
 ]
 
 
-def pick_boss_rewards():
-    return random.sample([key for key, _, _ in BOSS_REWARDS], 3)
-
-
-def apply_boss_reward(p, reward_id):
-    """Меняет постоянные параметры игрока по выбранной награде."""
-    if reward_id == 0:
-        p.base_em += 2
-        p.player_max_em = p.base_em
-        p.player_em = p.player_max_em
-        p.base_hand += 1
-        return "ЕМ +2 и рука +1 навсегда!"
-    elif reward_id == 1:
-        p.max_hp += 25
-        p.player_hp = p.max_hp
-        return "Макс. HP +25, здоровье восстановлено!"
-    elif reward_id == 2:
-        p.attack_mult += 0.2
-        return "Ярость: атаки +20% навсегда!"
-    elif reward_id == 3:
-        p.start_shield += 10
-        return "Каждый бой теперь начинается с +10 щита!"
-    elif reward_id == 4:
-        p.regen += 3
-        return "Регенерация: +3 HP каждый ход боя!"
-    raise ValueError("Неизвестная награда босса.")
-
-
 class BossReward:
-    """Компьютерный экран выбора постоянного улучшения."""
+    """Выбор постоянной награды за победу над боссом: 3 случайных из пула."""
 
-    def __init__(self, options, select):
-        catalog = {key: (key, name, desc) for key, name, desc in BOSS_REWARDS}
-        self.options = [catalog[key] for key in options]
-        self.select = select
+    def __init__(self, player):
+        self.player = player
+        self.done = False
+        self.message = ""
+        self.options = random.sample(BOSS_REWARDS, 3)
+
+    def _take(self, reward_id):
+        p = self.player
+        if reward_id == 0:
+            p.base_em += 2
+            p.player_max_em = p.base_em
+            p.player_em = p.player_max_em
+            p.base_hand += 1
+            self.message = "ЕМ +2 и рука +1 навсегда!"
+        elif reward_id == 1:
+            p.max_hp += 25
+            p.player_hp = p.max_hp
+            self.message = "Макс. HP +25, здоровье восстановлено!"
+        elif reward_id == 2:
+            p.attack_mult += 0.2
+            self.message = "Ярость: атаки +20% навсегда!"
+        elif reward_id == 3:
+            p.start_shield += 10
+            self.message = "Каждый бой теперь начинается с +10 щита!"
+        elif reward_id == 4:
+            p.regen += 3
+            self.message = "Регенерация: +3 HP каждый ход боя!"
+        self.done = True
 
     def handle_event(self, event):
-        import pygame
-
         if event.type == pygame.KEYDOWN:
             for i in range(len(self.options)):
                 if event.key == pygame.K_1 + i:
-                    self.select(i)
+                    self._take(self.options[i][0])
                     break
 
     def draw(self, screen, font, small_font):
@@ -116,3 +111,6 @@ class BossReward:
             screen.blit(name_s, (SCREEN_WIDTH // 2 - 220, y))
             screen.blit(desc_s, (SCREEN_WIDTH // 2 - 220, y + 28))
             y += 80
+        if self.message:
+            done = font.render(self.message, True, COLORS["green"])
+            screen.blit(done, done.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT - 60)))
