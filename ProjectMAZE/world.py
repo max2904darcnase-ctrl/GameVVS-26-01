@@ -29,10 +29,6 @@ def load_key_img():
         KEY_IMG = img
     return KEY_IMG
 
-def key_image(self):
-    return load_key_img()
-
-
 def _load_tiles():
     """Грузим текстуры пола и стен один раз при первом обращении."""
     global FLOOR_IMG, WALL_IMG
@@ -287,7 +283,9 @@ class World:
             if (cx, cy) == self.exit_cell:
                 continue
             return (cx, cy)
-
+        
+    def key_image(self):
+        return load_key_img()
 
     # ---------- отрисовка ----------
     _DIM = None

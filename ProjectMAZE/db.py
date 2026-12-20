@@ -140,11 +140,11 @@ def _ensure_columns(conn):
         ("pos_x", "INTEGER DEFAULT -1"),
         ("pos_y", "INTEGER DEFAULT -1"),
         ("enemies_left", "INTEGER DEFAULT -1"),
-        ("completed_once", "INTEGER DEFAULT 0"),
-        ("keys", "INTEGER DEFAULT 0"),
         ("key_x", "INTEGER DEFAULT -1"),
         ("key_y", "INTEGER DEFAULT -1"),
         ("boss_done", "INTEGER DEFAULT 0"),
+        ("keys", "INTEGER DEFAULT 0"),
+        ("completed_once", "INTEGER DEFAULT 0"),
         ("seen_json", "TEXT DEFAULT '[]'"),
         ("maze_json", "TEXT DEFAULT ''"),
 
@@ -221,13 +221,11 @@ def load_completed(user_id):
     return bool(row[0]) if row else False
 
 def save_map(user_id, maze_json, seen_json):
-    """Сохраняем сам лабиринт и исследованные клетки."""
     with get_conn() as conn:
         conn.execute("UPDATE users SET maze_json=?, seen_json=? WHERE id=?",
                      (maze_json, seen_json, user_id))
 
 def load_map(user_id):
-    """(maze_json, seen_json) — строки могут быть пустыми."""
     with get_conn() as conn:
         row = conn.execute("SELECT maze_json, seen_json FROM users WHERE id=?",
                            (user_id,)).fetchone()
