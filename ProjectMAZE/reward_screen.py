@@ -13,7 +13,6 @@ REWARD_GAP = 120
 def reward_layout(count):
     """Центрируем ряд карточек по ширине экрана."""
     import pygame
-
     total = count * CARD_W + (count - 1) * REWARD_GAP
     x0 = (SCREEN_WIDTH - total) // 2
     y = (SCREEN_HEIGHT - CARD_H) // 2
@@ -23,17 +22,20 @@ def reward_layout(count):
 class RewardScreen:
     """Выбор одной из трёх выпавших рун после обычной победы."""
 
-    def __init__(self, cards, select):
-        self.select = select
+    def __init__(self, player, cards):
+        self.player = player
         self.cards = cards
+        self.done = False
+        self.chosen = None
 
     def handle_event(self, event):
         import pygame
-
         if event.type == pygame.KEYDOWN:
             for i in range(len(self.cards)):
                 if event.key == pygame.K_1 + i:
-                    self.select(i)
+                    self.player.plyer_deck.append(self.cards[i])
+                    self.chosen = self.cards[i]
+                    self.done = True
                     break
 
     def draw(self, screen, font, small_font):
@@ -87,20 +89,24 @@ def apply_boss_reward(p, reward_id):
 
 
 class BossReward:
-    """Компьютерный экран выбора постоянного улучшения."""
+    """Выбор постоянной награды за победу над боссом: 3 случайных из пула."""
 
-    def __init__(self, options, select):
-        catalog = {key: (key, name, desc) for key, name, desc in BOSS_REWARDS}
-        self.options = [catalog[key] for key in options]
-        self.select = select
+    def __init__(self, player):
+        self.player = player
+        self.done = False
+        self.message = ""
+        self.options = random.sample(BOSS_REWARDS, 3)
+
+    def _take(self, reward_id):
+        self.message = apply_boss_reward(self.player, reward_id)
+        self.done = True
 
     def handle_event(self, event):
         import pygame
-
         if event.type == pygame.KEYDOWN:
             for i in range(len(self.options)):
                 if event.key == pygame.K_1 + i:
-                    self.select(i)
+                    self._take(self.options[i][0])
                     break
 
     def draw(self, screen, font, small_font):
@@ -116,3 +122,6 @@ class BossReward:
             screen.blit(name_s, (SCREEN_WIDTH // 2 - 220, y))
             screen.blit(desc_s, (SCREEN_WIDTH // 2 - 220, y + 28))
             y += 80
+        if self.message:
+            done = font.render(self.message, True, COLORS["green"])
+            screen.blit(done, done.get_rect(center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT - 60)))

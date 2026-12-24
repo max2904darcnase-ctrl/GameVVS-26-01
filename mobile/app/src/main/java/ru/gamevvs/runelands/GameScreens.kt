@@ -1,6 +1,7 @@
 package ru.gamevvs.runelands
 
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
@@ -82,11 +83,13 @@ internal class ExploreScreen(
     initialState: JSONObject,
     move: (Int, Int) -> Unit,
     openDeck: () -> Unit,
-    newRoom: () -> Unit,
     openMenu: () -> Unit
 ) : FrameLayout(context) {
     private val map = MapView(context, initialState)
+    private val miniMap = MapView(context, initialState, overview = true)
+    private var currentState = initialState
     private val health = context.label(size = 15f, bold = true)
+    private val coins = context.label(size = 12f, color = gold, bold = true)
     private val details = context.label(size = 12f, color = cyan).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -102,22 +105,21 @@ internal class ExploreScreen(
             orientation = LinearLayout.VERTICAL
             setPadding(context.dp(8), context.dp(7), context.dp(8), context.dp(7))
             background = context.panel(glass)
-            addView(health)
+            addView(health, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(details, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 topMargin = context.dp(4)
             })
         }
+        stats.addView(coins, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         val header = LinearLayout(context).apply { gravity = Gravity.TOP }
-        val statsArea = FrameLayout(context)
-        statsArea.addView(stats, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        header.addView(statsArea, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+        header.addView(stats, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
             marginEnd = context.dp(6)
         })
 
         val tools = LinearLayout(context).apply { gravity = Gravity.END }
         listOf(
             context.gameButton("Колода", action = openDeck) to 64,
-            context.gameButton("Комната", "Новая комната", action = newRoom) to 70,
+            context.gameButton("Карта", "Открыть карту маршрута", action = ::openMap) to 62,
             context.gameButton("⋮", "Профиль и помощь", size = 23f, action = openMenu) to 48
         ).forEachIndexed { index, (button, widthDp) ->
             tools.addView(button, LinearLayout.LayoutParams(context.dp(widthDp), context.dp(48)).apply {
@@ -158,15 +160,51 @@ internal class ExploreScreen(
             marginStart = margin
             bottomMargin = margin
         })
+        miniMap.background = context.panel(glass)
+        miniMap.contentDescription = "Открыть карту маршрута"
+        miniMap.setOnClickListener { openMap() }
+        val mapSize = context.dp(if (resources.configuration.screenHeightDp < 450) 80 else 108)
+        addView(miniMap, LayoutParams(mapSize, mapSize, Gravity.BOTTOM or Gravity.END).apply {
+            marginEnd = margin
+            bottomMargin = margin
+        })
         update(initialState)
     }
 
+    private fun openMap() {
+        val dialog = Dialog(context)
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(context.dp(12), context.dp(12), context.dp(12), context.dp(12))
+            setBackgroundColor(Color.rgb(13, 14, 23))
+        }
+        content.addView(context.label("Маршрут · Уровень ${currentState.getInt("level")}", 18f, gold, true))
+        val overview = MapView(context, currentState, overview = true)
+        content.addView(overview, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        content.addView(context.label("Бирюзовая точка — ты · Красная — босс\nЗолотая линия — путь от входа · Ключ — золотая точка", 13f, pale))
+        content.addView(context.gameButton("Вернуться", action = { dialog.dismiss() }),
+            LinearLayout.LayoutParams(MATCH_PARENT, context.dp(48)).apply { topMargin = context.dp(8) })
+        dialog.setContentView(content)
+        dialog.show()
+        dialog.window?.setLayout(MATCH_PARENT, MATCH_PARENT)
+    }
+
     fun update(state: JSONObject) {
+        currentState = state
+        miniMap.update(state)
         map.update(state)
         health.text = "HP ${state.getInt("hp")}/${state.getInt("max_hp")}"
-        details.text = "ЕМ ${state.getInt("energy")}/${state.getInt("max_energy")} · Враги ${state.getJSONArray("enemies").length()}"
+        val total = state.getInt("balance") + state.getInt("earnings")
+        coins.text = "Монеты $total / ${state.getInt("rent")}"
+        val levels = state.getInt("total_levels")
+        val resourcesText = if (state.getBoolean("first_completed")) {
+            "Ключи ${state.getInt("keys")}/$levels"
+        } else {
+            "ЕМ ${state.getInt("energy")}/${state.getInt("max_energy")}"
+        }
+        details.text = "Ур. ${state.getInt("level")} · $resourcesText"
         status.text = state.optString("message").ifBlank {
-            if (state.optBoolean("pending_boss")) "Босс в следующей комнате" else ""
+            if (state.optBoolean("need_key")) "Босс побеждён. Найди ключ уровня." else ""
         }
         status.visibility = if (status.text.isBlank()) GONE else VISIBLE
     }
@@ -225,12 +263,12 @@ internal class BattleScreen(
             }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(5) })
         }
         val portrait = ImageView(context).apply {
-            setImageResource(R.drawable.enemy)
+            setImageResource(opponent.enemyDrawable())
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = opponentName
             setPadding(0, context.dp(4), 0, context.dp(4))
         }
-        arenaContent.addView(portrait, LayoutParams(context.dp(if (compact) 96 else 136), 0, 1f))
+        arenaContent.addView(portrait, LayoutParams(context.dp(if (compact) 120 else 170), 0, 1f))
         arena.addView(context.gameButton("⋮", "Профиль и помощь", size = 23f, action = openMenu),
             FrameLayout.LayoutParams(context.dp(48), context.dp(48), Gravity.TOP or Gravity.END).apply {
                 topMargin = context.dp(6)

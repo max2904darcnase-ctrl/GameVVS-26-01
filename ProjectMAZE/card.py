@@ -39,7 +39,7 @@ class Card:
                 self.value, self.inverted)
 
     def save_key(self):
-        #Идентичность карты для сохранения.
+        """Ключ для SQLite сохраняет вариант карты при изменении баланса."""
         return (self.rune, self.rarity, self.effect_type, self.inverted, self.variant)
 
     def label(self):
@@ -139,7 +139,7 @@ def build_card_pool():
 
 
 def card_from_key(key):
-    #Восстанавливает карту по новому или старому ключу из SQLite.
+    """Восстанавливает карту по новому или старому ключу из SQLite."""
     key = tuple(key)
     cards = build_card_pool()
     if len(key) == 6:

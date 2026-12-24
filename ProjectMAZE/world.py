@@ -1,22 +1,33 @@
 # world.py
 import os
-import random
-from collections import deque
-from config import (COLORS, TILE_SIZE, ENEMY_MAX_HP, ENEMY_ATTACK,
-                    ENEMY_SCALE_HP, ENEMY_SCALE_ATK, ENEMY_BASE_COUNT,
-                    ENEMY_COUNT_PER_LEVEL, ENEMY_MAX_COUNT)
+import pygame
+from actors import Enemy as EnemyModel
+from config import COLORS, TILE_SIZE, FOG_DIM_ALPHA, ENEMY_BASE_COUNT
 from boss import Boss
+from maze import Maze
 
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 
 FLOOR_IMG = None
 WALL_IMG = None
+KEY_IMG = None
 
+def load_key_img():
+    """Пиксельный золотой ключ (простая отрисовка)."""
+    global KEY_IMG
+    if KEY_IMG is None:
+        img = pygame.Surface((TILE_SIZE, TILE_SIZE), pygame.SRCALPHA)
+        g = COLORS["gold"]
+        cx, cy = TILE_SIZE // 2, TILE_SIZE // 2
+        pygame.draw.circle(img, g, (cx, cy - 10), 11, 5)          # кольцо
+        pygame.draw.line(img, g, (cx, cy), (cx, TILE_SIZE - 12), 5)   # стержень
+        pygame.draw.line(img, g, (cx, TILE_SIZE - 12), (cx + 11, TILE_SIZE - 12), 5)
+        pygame.draw.line(img, g, (cx, TILE_SIZE - 22), (cx + 9, TILE_SIZE - 22), 5)
+        KEY_IMG = img
+    return KEY_IMG
 
 def _load_tiles():
     """Грузим текстуры пола и стен один раз при первом обращении."""
-    import pygame
-
     global FLOOR_IMG, WALL_IMG
     if FLOOR_IMG is not None:
         return
@@ -48,96 +59,93 @@ def _load_tiles():
             WALL_IMG = img
 
 
-ROOM_WIDTH, ROOM_HEIGHT = 12, 8
-START_CELL = (0, 0)
+class Enemy(pygame.sprite.Sprite, EnemyModel):
+    def __init__(self, x, y, hp=None, attack=None):
+        pygame.sprite.Sprite.__init__(self)
+        EnemyModel.__init__(self, x, y, hp, attack)
+
+        img = None
+        path = os.path.join(ASSETS_DIR, "enemy.png")
+        if os.path.isfile(path):
+            try:
+                img = pygame.image.load(path).convert_alpha()
+                img = pygame.transform.scale(img, (TILE_SIZE, TILE_SIZE))
+            except pygame.error:
+                img = None
+        if img is None:
+            img = pygame.Surface((TILE_SIZE, TILE_SIZE))
+            img.fill(COLORS["red"])
+        self.image = img
+        self.rect = self.image.get_rect(topleft=(x, y))
 
 
-class Enemy:
-    def __init__(self, x=0, y=0, level=0):
-        self.x, self.y = x, y
-        self.max_hp = int(ENEMY_MAX_HP * (1 + level * ENEMY_SCALE_HP))
-        self.hp = self.max_hp
-        self.attack = int(ENEMY_ATTACK * (1 + level * ENEMY_SCALE_ATK))
-        self.vulnerability = 0
+class World(Maze):
+    """Спрайты, коллизии и отрисовка общего лабиринта для Pygame."""
 
-    def take_damage(self, amount, dmg_type=None):
-        self.hp = max(0, self.hp - amount)
+    def __init__(self, tile_size, player_start_cell=(0, 0),
+                 enemy_scale=1.0, enemy_count=ENEMY_BASE_COUNT, boss_level=0,
+                 key_cell=None, maze_json=None, boss_done=False):
+        super().__init__(tile_size, player_start_cell, enemy_scale, enemy_count,
+                         boss_level, key_cell, maze_json)
+        self._build_wall_rects()
+        self.enemies = pygame.sprite.Group()
+        for cx, cy, hp, attack in self.enemy_spawns():
+            self.enemies.add(Enemy(*self.cell_px(cx, cy), hp=hp, attack=attack))
+        if not boss_done:
+            self.enemies.add(Boss(*self.cell_px(*self.exit_cell), level=boss_level))
 
+    def _build_wall_rects(self):
+        """Стены — прямоугольники: соседние тайлы в строке объединяем в один rect."""
+        T = self.tile_size
+        self.walls = []
+        for ty in range(self.grid_h):
+            run_start = None
+            for tx in range(self.grid_w + 1):
+                is_wall = tx < self.grid_w and self.grid[ty][tx]
+                if is_wall and run_start is None:
+                    run_start = tx
+                elif not is_wall and run_start is not None:
+                    self.walls.append(pygame.Rect(run_start * T, ty * T,
+                                                  (tx - run_start) * T, T))
+                    run_start = None
 
-def reachable_cells(walls):
-    """Клетки комнаты, до которых можно дойти от точки входа."""
-    visited = {START_CELL}
-    queue = deque(visited)
-    blocked = set(map(tuple, walls))
-    while queue:
-        x, y = queue.popleft()
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            cell = (x + dx, y + dy)
-            if (0 <= cell[0] < ROOM_WIDTH and 0 <= cell[1] < ROOM_HEIGHT
-                    and cell not in blocked and cell not in visited):
-                visited.add(cell)
-                queue.append(cell)
-    return visited
+    def key_image(self):
+        return load_key_img()
 
+    # ---------- отрисовка ----------
+    _DIM = None
 
-def generate_room(level, with_boss=False):
-    """Генерирует одну комнату для обоих интерфейсов."""
-    entrance = {START_CELL, (1, 0), (0, 1)}
-    cells = [(x, y) for x in range(ROOM_WIDTH) for y in range(ROOM_HEIGHT)
-             if (x, y) not in entrance]
-    count = min(ENEMY_MAX_COUNT, ENEMY_BASE_COUNT + level * ENEMY_COUNT_PER_LEVEL)
-    total = min(count + int(with_boss), len(cells))
-    for _ in range(50):
-        walls = random.sample(cells, 14)
-        free = sorted(reachable_cells(walls) - entrance)
-        if len(free) >= max(30, total):
-            break
-    else:
-        walls, free = [], cells
-    positions = random.sample(free, total)
-    enemies = [Enemy(x, y, level) for x, y in positions[:total - int(with_boss)]]
-    if with_boss:
-        enemies.append(Boss(*positions[-1], level=level))
-    return [list(cell) for cell in walls], enemies
+    def _dim_tile(self):
+        """Полупрозрачная затемняющая плитка для тумана войны."""
+        if World._DIM is None or World._DIM.get_width() != self.tile_size:
+            World._DIM = pygame.Surface((self.tile_size, self.tile_size),
+                                        pygame.SRCALPHA)
+            World._DIM.fill((0, 0, 0, FOG_DIM_ALPHA))
+        return World._DIM
 
+    def draw(self, screen, cam=(0, 0), visible=None, view_off=(0, 0)):
+        """Рисуем только исследованные тайлы, смещённые камерой.
 
-def load_enemy_image():
-    """Загружает спрайт обычного врага для компьютерного интерфейса."""
-    import pygame
-
-    img = None
-    path = os.path.join(ASSETS_DIR, "enemy.png")
-    if os.path.isfile(path):
-        try:
-            img = pygame.image.load(path).convert_alpha()
-            img = pygame.transform.scale(img, (TILE_SIZE, TILE_SIZE))
-        except pygame.error:
-            img = None
-    if img is None:
-        img = pygame.Surface((TILE_SIZE, TILE_SIZE))
-        img.fill(COLORS["red"])
-    return img
-
-
-class World:
-    """Рисует общую комнату поверх исходных текстур Pygame."""
-
-    def __init__(self, origin, enemy_image, boss_image):
-        self.origin = origin
-        self.enemy_image = enemy_image
-        self.boss_image = boss_image
-
-    def cell_position(self, x, y):
-        return self.origin[0] + x * TILE_SIZE, self.origin[1] + y * TILE_SIZE
-
-    def draw(self, screen, walls, enemies):
+        visible — тайлы текущего обзора (полная яркость);
+        остальные исследованные — затемнены; неисследованные — туман (чёрное).
+        """
         _load_tiles()
-        for x in range(ROOM_WIDTH):
-            for y in range(ROOM_HEIGHT):
-                screen.blit(FLOOR_IMG, self.cell_position(x, y))
-        for x, y in walls:
-            screen.blit(WALL_IMG, self.cell_position(x, y))
-        for enemy in enemies:
-            image = self.boss_image if isinstance(enemy, Boss) else self.enemy_image
-            x, y = self.cell_position(enemy.x, enemy.y)
-            screen.blit(image, image.get_rect(center=(x + TILE_SIZE // 2, y + TILE_SIZE // 2)))
+        T = self.tile_size
+        ox = view_off[0] - cam[0]
+        oy = view_off[1] - cam[1]
+        sw, sh = screen.get_size()
+        dim = self._dim_tile()
+        for ty in range(self.grid_h):
+            y = ty * T + oy
+            if y + T < 0 or y > sh:
+                continue
+            row = self.grid[ty]
+            for tx in range(self.grid_w):
+                if (tx, ty) not in self.seen:
+                    continue
+                x = tx * T + ox
+                if x + T < 0 or x > sw:
+                    continue
+                screen.blit(WALL_IMG if row[tx] else FLOOR_IMG, (x, y))
+                if visible is not None and (tx, ty) not in visible:
+                    screen.blit(dim, (x, y))

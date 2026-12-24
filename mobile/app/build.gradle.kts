@@ -10,8 +10,8 @@ android {
         applicationId = "ru.gamevvs.runelands"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     compileOptions {
@@ -30,7 +30,7 @@ chaquopy {
         getByName("main") {
             srcDir("../../ProjectMAZE")
             include("*.py")
-            exclude("db.py", "main.py", "login_window.py")
+            exclude("db.py", "main.py", "login_window.py", "world.py", "boss.py", "player.py")
         }
     }
 }
@@ -56,7 +56,10 @@ abstract class RuneArtTask : DefaultTask() {
             "Руна Уруз.png" to "uruz.png",
             "Руна Ансуз.png" to "ansuz.png",
             "player.png" to "hero.png",
-            "enemy.png" to "enemy.png",
+            "enemy_ram.png" to "enemy_ram.png",
+            "enemy.png" to "enemy_imp.png",
+            "enemy_bat.png" to "enemy_bat.png",
+            "boss.png" to "boss.png",
             "floor.png" to "floor.png",
             "wall.png" to "wall.png"
         )
