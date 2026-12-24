@@ -1,6 +1,5 @@
 # reward_screen.py
 import random
-import pygame
 from card import draw_card_face
 from config import COLORS, SCREEN_WIDTH, SCREEN_HEIGHT
 
@@ -13,6 +12,7 @@ REWARD_GAP = 120
 
 def reward_layout(count):
     """Центрируем ряд карточек по ширине экрана."""
+    import pygame
     total = count * CARD_W + (count - 1) * REWARD_GAP
     x0 = (SCREEN_WIDTH - total) // 2
     y = (SCREEN_HEIGHT - CARD_H) // 2
@@ -29,6 +29,7 @@ class RewardScreen:
         self.chosen = None
 
     def handle_event(self, event):
+        import pygame
         if event.type == pygame.KEYDOWN:
             for i in range(len(self.cards)):
                 if event.key == pygame.K_1 + i:
@@ -59,6 +60,34 @@ BOSS_REWARDS = [
 ]
 
 
+def pick_boss_rewards():
+    return random.sample([key for key, _, _ in BOSS_REWARDS], 3)
+
+
+def apply_boss_reward(p, reward_id):
+    """Меняет постоянные параметры игрока по выбранной награде."""
+    if reward_id == 0:
+        p.base_em += 2
+        p.player_max_em = p.base_em
+        p.player_em = p.player_max_em
+        p.base_hand += 1
+        return "ЕМ +2 и рука +1 навсегда!"
+    elif reward_id == 1:
+        p.max_hp += 25
+        p.player_hp = p.max_hp
+        return "Макс. HP +25, здоровье восстановлено!"
+    elif reward_id == 2:
+        p.attack_mult += 0.2
+        return "Ярость: атаки +20% навсегда!"
+    elif reward_id == 3:
+        p.start_shield += 10
+        return "Каждый бой теперь начинается с +10 щита!"
+    elif reward_id == 4:
+        p.regen += 3
+        return "Регенерация: +3 HP каждый ход боя!"
+    raise ValueError("Неизвестная награда босса.")
+
+
 class BossReward:
     """Выбор постоянной награды за победу над боссом: 3 случайных из пула."""
 
@@ -69,29 +98,11 @@ class BossReward:
         self.options = random.sample(BOSS_REWARDS, 3)
 
     def _take(self, reward_id):
-        p = self.player
-        if reward_id == 0:
-            p.base_em += 2
-            p.player_max_em = p.base_em
-            p.player_em = p.player_max_em
-            p.base_hand += 1
-            self.message = "ЕМ +2 и рука +1 навсегда!"
-        elif reward_id == 1:
-            p.max_hp += 25
-            p.player_hp = p.max_hp
-            self.message = "Макс. HP +25, здоровье восстановлено!"
-        elif reward_id == 2:
-            p.attack_mult += 0.2
-            self.message = "Ярость: атаки +20% навсегда!"
-        elif reward_id == 3:
-            p.start_shield += 10
-            self.message = "Каждый бой теперь начинается с +10 щита!"
-        elif reward_id == 4:
-            p.regen += 3
-            self.message = "Регенерация: +3 HP каждый ход боя!"
+        self.message = apply_boss_reward(self.player, reward_id)
         self.done = True
 
     def handle_event(self, event):
+        import pygame
         if event.type == pygame.KEYDOWN:
             for i in range(len(self.options)):
                 if event.key == pygame.K_1 + i:

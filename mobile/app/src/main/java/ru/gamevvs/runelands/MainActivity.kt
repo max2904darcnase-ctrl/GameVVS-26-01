@@ -97,7 +97,7 @@ class MainActivity : Activity() {
                 if (existing != null) {
                     existing.update(state)
                 } else {
-                    val map = ExploreScreen(this, state, ::move, { send("deck") }, { send("room") }, ::menu)
+                    val map = ExploreScreen(this, state, ::move, { send("deck") }, ::menu)
                     exploration = map
                     status = map.status
                     placeScreen(map)
@@ -161,6 +161,7 @@ class MainActivity : Activity() {
             "boss_reward" -> bossRewardScreen()
             "deck" -> deckScreen()
             "gameover" -> gameoverScreen()
+            "ending", "true_ending" -> endingScreen()
         }
         button("Профиль и помощь") { menu() }
     }
@@ -168,7 +169,7 @@ class MainActivity : Activity() {
     /** Локальная регистрация и вход: проверка пароля выполняется Python/SQLite. */
     private fun authScreen() {
         text("Твой следующий ход", 30f)
-        text("Исследуй комнаты, собирай руны и побеждай боссов.", 16f, muted)
+        text("Найди выход из трёх лабиринтов и победи их боссов.", 16f, muted)
         val card = column().apply { background = background() }
         text("Войти в игру", 22f, parent = card)
         val login = EditText(this).apply {
@@ -193,7 +194,7 @@ class MainActivity : Activity() {
 
     /** Показывает три уже выбранные Python карты; здесь случайного выбора нет. */
     private fun rewardScreen() {
-        text("Победа!", 30f)
+        text("Победа!  +${screen.getInt("pay")} монет", 24f)
         text("Выбери одну руну для колоды.", 16f, muted)
         cardRow(screen.getJSONArray("cards"), "Забрать") { card ->
             send("reward", JSONObject().put("index", card.getInt("index")))
@@ -202,7 +203,7 @@ class MainActivity : Activity() {
 
     /** Предлагает постоянные улучшения после босса. */
     private fun bossRewardScreen() {
-        text("Босс побеждён", 30f)
+        text("Босс побеждён  +${screen.getInt("pay")} монет", 23f)
         text("Выбери одно постоянное улучшение.", 16f, muted)
         val options = screen.getJSONArray("options")
         for (i in 0 until options.length()) {
@@ -262,7 +263,19 @@ class MainActivity : Activity() {
     private fun gameoverScreen() {
         text("Забег окончен", 30f)
         text("Побед: ${screen.getInt("wins")}. Можно попробовать другую колоду.", 16f, muted)
+        text("За смену заработано: ${screen.getInt("earnings")} · Сохранено 5%: ${screen.getInt("kept")}", 15f)
+        text("Баланс после смерти: ${screen.getInt("balance")}", 16f)
         button("Начать новый забег") { send("restart") }
+    }
+
+    private fun endingScreen() {
+        text(screen.getString("title"), 28f)
+        text("За смену: +${screen.getInt("earnings")} · За комнату: −${screen.getInt("rent")}", 16f)
+        val balance = screen.getInt("balance")
+        text(if (balance < 0) "Долг за жильё: ${-balance}" else "Осталось монет: $balance", 17f)
+        val story = screen.getJSONArray("story")
+        for (i in 0 until story.length()) text(story.getString(i), 16f)
+        button(screen.getString("button")) { send("restart") }
     }
 
     /** Профиль, краткое управление и подтверждённый сброс забега. */
@@ -273,11 +286,11 @@ class MainActivity : Activity() {
             .setItems(arrayOf("Как играть", "Выйти из профиля", "Начать заново")) { _, item ->
                 when (item) {
                     0 -> AlertDialog.Builder(this).setTitle("Как играть")
-                        .setMessage("Стрелки перемещают героя по клеткам. Встреча с врагом начинает бой.\n\nКоснись карты, чтобы разыграть её. Зажми карту, чтобы прочитать её эффект. Кнопка конца хода передаёт ход врагу и обновляет руку. Руку можно прокручивать вбок.\n\nПосле победы выбери награду. Комнату можно сменить в любой момент вне боя. Босс появляется в новой комнате после каждых 15 побед.\n\nКаждое действие автоматически сохраняется на этом устройстве.")
+                        .setMessage("Стрелки перемещают героя через открытые проходы. Встреча с врагом начинает бой.\n\nКоснись карты, чтобы разыграть её. Зажми карту, чтобы прочитать её эффект. Кнопка конца хода передаёт ход врагу и обновляет руку. Руку можно прокручивать вбок.\n\nНа карте видны исследованные пути и маршрут от входа. Красная точка отмечает обнаруженного босса. Перед боем с боссом здоровье восстановится. После победы выбери улучшение. На втором прохождении ищи золотой ключ на каждом уровне.\n\nЗа мобов платят 10, 15 и 20 монет по этажам. За босса — втрое больше. После трёх этажей за комнату спишут ${screen.getInt("rent")} монет. Долг переносится. При гибели или сбросе останется 5% заработка смены.\n\nКаждое действие автоматически сохраняется на этом устройстве.")
                         .setPositiveButton("Понятно", null).show()
                     1 -> send("logout")
                     2 -> AlertDialog.Builder(this).setTitle("Начать заново?")
-                        .setMessage("Текущий забег и его улучшения будут сброшены. Профиль останется.")
+                        .setMessage("Герой начнёт с первого уровня со стартовой колодой. Найденные ключи и 5% заработка смены сохранятся.")
                         .setPositiveButton("Начать") { _, _ -> send("restart") }
                         .setNegativeButton("Отмена", null).show()
                 }

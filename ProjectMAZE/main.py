@@ -4,6 +4,7 @@ import pygame
 import sys
 import os
 import config
+from endings import ENDING_BUTTON, ENDING_STORY, ENDING_TITLE
 from config import (SCREEN_WIDTH, SCREEN_HEIGHT, FPS, COLORS, TILE_SIZE,
                     to_virtual, ENEMY_SCALE_HP, ENEMY_BASE_COUNT,
                     ENEMY_COUNT_PER_LEVEL, ENEMY_MAX_COUNT,
@@ -66,7 +67,7 @@ class Game:
         self.battles_won = 0
         self.pending_boss_reward = False
         self.reboot_btn = pygame.Rect(0, 0, 0, 0)
-        self._ending_ready = False  
+        self._ending_ready = False
 
         # уровень лабиринта, ключи, флаг первого полного прохождения
         self.maze_level = self.bosses_killed + 1
@@ -178,7 +179,7 @@ class Game:
         start = self.saved_start_cell if self.saved_start_cell else (0, 0)
         self.saved_start_cell = None
         key_cell = None
-        if self.completed_once and self.keys < TOTAL_LEVELS:
+        if self.completed_once and self.keys < level:
             key_cell = self.saved_key_cell
         self.saved_key_cell = None
         self.world = World(TILE_SIZE, player_start_cell=start,
@@ -190,9 +191,11 @@ class Game:
         if self.saved_seen:
             self.world.seen = set(self.saved_seen)   # карта как была
         self.saved_seen = None
-        if self.completed_once and self.keys < TOTAL_LEVELS \
-                and self.world.key_cell is None:
-            self.world.key_cell = self.world.pick_key_cell()
+        if self.completed_once and self.keys < level and self.world.key_cell is None:
+            occupied = {self.world.cell_of_pixel(e.rect.centerx, e.rect.centery)
+                        for e in self.world.enemies}
+            self.world.key_cell = self.world.pick_key_cell(occupied=occupied)
+        self.boss_down_no_key = self.boss_done and self.world.key_cell is not None
         self.map_open = False
         self.route = [self.world.start_cell]
         if getattr(self, "player", None) is not None:
@@ -514,23 +517,7 @@ class Game:
         if not self._ending_ready:
             self._ending_start = pygame.time.get_ticks()
             self._ending_done = False
-            if true:
-                self._ending_lines = [
-                    "Все мастер-ключи собраны. Три порта открыты.",
-                    "Ты — кибер-надзиратель, вернувший свою Власть.",
-                    "Кибертюрьма больше не держит тебя.",
-                ]
-            else:
-                self._ending_lines = [
-                    "И вот вы добрались до конца. Но...",
-                    "Перед вами три порта для мастер-ключей.",
-                    "Вы понимаете, что до сих пор заперты здесь. Но...",
-                    "Перед вами выскакивает системная подсказка:",
-                    "",
-                    "На каждом уровне кибертюрьмы есть один ключ.",
-                    "Найдя их все, вы откроете выход отсюда.",
-                    "Поэтому, дорогой кибер-надзиратель... Верни свою Власть!",
-                ]
+            self._ending_lines = ENDING_STORY[self.state]
             self._ending_char_times = []
             t = 0.0
             for line in self._ending_lines:
@@ -550,7 +537,7 @@ class Game:
         self.screen.fill(COLORS["black"])
 
         # заголовок — поменьше прежнего
-        title = self.font.render("ВЛАСТЬ И СВОБОДА" if true else "КОНЕЦ ПРОХОЖДЕНИЯ",
+        title = self.font.render(ENDING_TITLE[self.state].upper(),
                                  True, COLORS["gold"] if true else COLORS["yellow"])
         self.screen.blit(title, title.get_rect(center=(SCREEN_WIDTH // 2, 70)))
 
@@ -578,11 +565,11 @@ class Game:
             pygame.draw.rect(self.screen, COLORS["cyan"], self.reboot_btn,
                              border_radius=8)
             label = self.small_font.render(
-                "Перезагрузка" if not true else "Начать новый цикл",
+                ENDING_BUTTON[self.state],
                 True, COLORS["black"])
             self.screen.blit(label, label.get_rect(center=self.reboot_btn.center))
             hint = self.small_font.render(
-                "Нажать на неё?" if not true else "Начать новый цикл",
+                "На каждом этаже ищи золотой ключ" if not true else "Пора открывать журнал",
                 True, COLORS["lightgray"])
             self.screen.blit(hint, hint.get_rect(
                 center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT - 30)))

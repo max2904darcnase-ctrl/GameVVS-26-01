@@ -1,5 +1,4 @@
 # deck_editor.py
-import pygame
 from card import draw_card_face
 from config import COLORS, SCREEN_WIDTH, SCREEN_HEIGHT, RARITY_ORDER, to_virtual
 
@@ -8,6 +7,7 @@ COLS = 7
 
 
 def _layout(n):
+    import pygame
     rects = []
     margin_x, top, gap_x, gap_y = 40, 70, 20, 40
     for i in range(n):
@@ -17,7 +17,7 @@ def _layout(n):
     return rects
 
 
-def _group_cards(deck):
+def group_cards(deck):
     counts = {}
     order = []
     for c in deck:
@@ -37,11 +37,12 @@ class DeckEditor:
         self.message = "Клик по карте — убрать одну копию. ESC — выйти."
 
     def handle_event(self, event):
+        import pygame
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             return "close"
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             pos = to_virtual(event.pos)   # клик из координат окна -> холст
-            groups = _group_cards(self.player.plyer_deck)
+            groups = group_cards(self.player.plyer_deck)
             for (card, cnt), r in zip(groups, _layout(len(groups))):
                 if r.collidepoint(pos):
                     if len(self.player.plyer_deck) <= 1:
@@ -56,7 +57,7 @@ class DeckEditor:
         screen.fill(COLORS["black"])
         title = font.render("Редактор колоды", True, COLORS["white"])
         screen.blit(title, (20, 15))
-        groups = _group_cards(self.player.plyer_deck)
+        groups = group_cards(self.player.plyer_deck)
         rects = _layout(len(groups))
         for (card, cnt), r in zip(groups, rects):
             draw_card_face(screen, card, r, small_font, count=cnt)

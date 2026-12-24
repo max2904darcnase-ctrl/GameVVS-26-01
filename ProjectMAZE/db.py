@@ -4,18 +4,9 @@ import json
 import hashlib
 import os
 import uuid
-from card import build_card_pool
+from card import card_from_key
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "game.db")
-
-_POOL = None
-
-def _pool_by_key():
-    """Ленивый словарь 'ключ карты -> объект' для восстановления колоды."""
-    global _POOL
-    if _POOL is None:
-        _POOL = {c.key(): c for c in build_card_pool()}
-    return _POOL
 
 def get_conn():
     return sqlite3.connect(DB_PATH)
@@ -85,10 +76,9 @@ def load_deck(user_id):
             "SELECT deck_json FROM users WHERE id=?", (user_id,)).fetchone()
     if not row or not row[0]:
         return None
-    pool = _pool_by_key()
     deck = []
     for item in json.loads(row[0]):
-        card = pool.get(tuple(item))
+        card = card_from_key(item)
         if card:
             deck.append(card)
     return deck or None
